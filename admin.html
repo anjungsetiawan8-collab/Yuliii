@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="strict-origin-when-cross-origin"><title>Admin — Bilik Foto Berdua</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>window.SB={url:'https://mbnclegfxlilkmyuwvfe.supabase.co',key:'sb_publishable_QPE5myNpa2use6QJYKWanwY-Yrq_Z6'};</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@1,700&display=swap">
+<style>
+[hidden]{display:none!important}*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;padding:28px 14px;background:#240608 radial-gradient(circle at 50% 0,#671a1f,#240608 70%);color:#f4efe6;font:15px/1.5 system-ui,sans-serif}
+main{max-width:520px;margin:auto}
+h1{font:italic 700 2.5rem "Cormorant Garamond",serif;color:#e7c983;margin:0 0 16px;text-align:center}
+input,select,button{font:inherit;min-height:44px;padding:8px 14px;border-radius:12px;border:1px solid #c9a45c88}
+input,select{width:100%;margin:2px 0 8px;background:#fff;color:#2a080a}
+input[type=checkbox]{width:20px;min-height:20px;margin:0 8px 0 0;vertical-align:middle}
+button{background:#d5b06a;color:#2a080a;font-weight:600;cursor:pointer}
+nav,.baris{display:flex;gap:8px;margin-bottom:12px}nav>*,.baris>*{flex:1;min-width:0}
+nav button{background:none;color:#f4efe6}nav .pilih{background:#d5b06a;color:#2a080a}
+article,fieldset{background:#f4efe6;color:#2a080a;border:0;border-radius:14px;padding:14px;margin:0 0 12px}
+#angka article{margin:0;padding:10px;text-align:center}#angka b{display:block;font-size:1.15rem}
+#pesan{color:#ffb4a9;text-align:center;word-break:break-all}
+</style>
+</head><body>
+<main>
+<h1>Kasir Bilik Foto</h1>
+<form id="masuk"><input id="email" type="email" placeholder="Email admin" autocomplete="username" required><input id="sandi" type="password" placeholder="Password" autocomplete="current-password" required><p><label><input type="checkbox" onclick="sandi.type=this.checked?'text':'password'">Tampilkan password</label></p><div class="baris"><button>Masuk</button></div></form>
+<section id="panel" hidden>
+<nav><button data-tab="kasir" class="pilih">Pesanan</button><button data-tab="atur">Pengaturan</button><button id="keluar">Keluar</button></nav>
+<div id="kasir">
+<div class="baris" id="angka"></div>
+<fieldset><b>Link akses gratis (tamu atau pasangan)</b><div class="baris"><select id="gpaket"></select><button id="gratis">Buat &amp; salin</button></div></fieldset>
+<input id="cari" placeholder="Cari nama, nomor, atau status">
+<div id="daftar"></div>
+</div>
+<form id="atur" hidden>
+<fieldset>
+<label>Judul<input name="judul" required></label>
+<label>Pesan di halaman bayar<input name="pesan"></label>
+<label>WhatsApp bantuan (62…)<input name="wa" inputmode="numeric"></label>
+<label><input type="checkbox" name="kunci">Wajib bayar sebelum masuk</label>
+</fieldset>
+<div id="paket"></div>
+<div class="baris"><button type="button" id="tambah">Tambah paket</button><button>Simpan</button></div>
+<fieldset><label>Ganti password (minimal 8 huruf)<input id="baru" type="password" autocomplete="new-password"></label><div class="baris"><button type="button" id="ganti">Ganti password</button></div></fieldset>
+</form>
+</section>
+<p id="pesan" role="status"></p>
+</main>
+<script>
+const db=supabase.createClient(SB.url,SB.key),$=i=>document.getElementById(i);
+const rp=n=>'Rp'+Number(n||0).toLocaleString('id-ID');
+const buat=(tag,teks='',kelas='')=>Object.assign(document.createElement(tag),{textContent:teks,className:kelas});
+const info=t=>$('pesan').textContent=t;
+let S,orders=[];
+function tampil(){
+  const q=$('cari').value.toLowerCase(),lunas=orders.filter(o=>o.status==='aktif'),jumlah=a=>a.reduce((t,o)=>t+(o.harga||0),0),hari=new Date().toDateString();
+  $('angka').replaceChildren(...[['Hari ini',rp(jumlah(lunas.filter(o=>new Date(o.dibuat).toDateString()===hari)))],['500 terakhir',rp(jumlah(lunas))],['Menunggu',orders.filter(o=>o.status==='menunggu').length]].map(([a,b])=>{const k=buat('article',a);k.append(buat('b',b));return k}));
+  $('daftar').replaceChildren(...orders.filter(o=>`${o.nama} ${o.nomor} ${o.status}`.toLowerCase().includes(q)).map(o=>{
+    const k=buat('article'),d=buat('div','','baris');
+    k.append(buat('b',`${o.nama} (${o.paket}, ${rp(o.harga)})`),buat('p',`${o.nomor}, ${o.status}, ${new Date(o.dibuat).toLocaleString('id-ID')}`),d);
+    const tombol=(t,fn)=>{const b=buat('button',t);b.onclick=fn;d.append(b)};
+    if(o.status==='menunggu'){tombol('Aktifkan',()=>proses(o.id,true));tombol('Tolak',()=>proses(o.id,false))}
+    if(o.status==='aktif')tombol('Salin link akses',()=>salin(o.token));
+    return k;
+  }));
+}
+async function salin(token){
+  const u=new URL('index.html',location.href);u.searchParams.set('akses',token);
+  try{await navigator.clipboard.writeText(u.href);info('Link tersalin.')}catch{info(u.href)}
+}
+async function proses(id,ok){const{error}=await db.rpc('proses_pesanan',{p_id:id,p_setuju:ok});info(error?.message||'');muat()}
+function baris(p){
+  const f=buat('fieldset');f.dataset.id=p.id;
+  for(const[k,label,type]of[['nama','Nama paket','text'],['ket','Keterangan','text'],['harga','Harga (Rp)','number'],['kuota','Jumlah strip (0 = bebas)','number'],['jam','Masa aktif dalam jam (0 = tanpa batas)','number']]){
+    const l=buat('label',label);l.append(Object.assign(document.createElement('input'),{type,name:k,value:p[k],min:k==='harga'?1:0,required:k!=='ket'}));f.append(l);
+  }
+  const l=buat('label'),c=Object.assign(document.createElement('input'),{type:'checkbox',name:'aktif',checked:p.aktif}),h=buat('button','Hapus');
+  h.type='button';h.onclick=()=>f.remove();l.append(c,'Dijual ');f.append(l,h);$('paket').append(f);
+}
+function isi(){
+  const e=$('atur').elements;for(const k of['judul','pesan','wa'])e[k].value=S[k]||'';e.kunci.checked=S.kunci!==false;
+  $('paket').replaceChildren();S.paket.forEach(baris);
+  $('gpaket').replaceChildren(...S.paket.filter(p=>p.aktif).map(p=>new Option(p.nama,p.id)));
+}
+async function muat(){
+  const{data:{session}}=await db.auth.getSession();
+  $('masuk').hidden=!!session;$('panel').hidden=!session;
+  if(!session)return;
+  const{data,error}=await db.from('pesanan').select('id,nama,nomor,paket,harga,status,dibuat,token').order('dibuat',{ascending:false}).limit(500);
+  if(error)return info(error.message);
+  orders=data;tampil();
+  if(!S){const r=await db.from('pengaturan').select('data').single();if(r.error)return info(r.error.message);S=r.data.data;isi()}
+}
+$('atur').onsubmit=async ev=>{
+  ev.preventDefault();const e=ev.target.elements;
+  const paket=[...$('paket').children].map(f=>{const v=n=>f.querySelector(`[name=${n}]`);return{id:f.dataset.id,nama:v('nama').value.trim(),ket:v('ket').value.trim(),harga:+v('harga').value,kuota:+v('kuota').value,jam:+v('jam').value,aktif:v('aktif').checked}});
+  if(!paket.some(p=>p.aktif))return info('Minimal satu paket harus dijual.');
+  const data={judul:e.judul.value.trim(),pesan:e.pesan.value.trim(),wa:e.wa.value.replace(/\D/g,''),kunci:e.kunci.checked,paket};
+  const r=await db.from('pengaturan').update({data}).eq('id',1).select();
+  if(r.error||!r.data.length)return info(r.error?.message||'Gagal: akun ini bukan admin.');
+  S=data;isi();info('Pengaturan tersimpan.');
+};
+$('ganti').onclick=async()=>{const p=$('baru').value;if(p.length<8)return info('Password minimal 8 huruf.');const{error}=await db.auth.updateUser({password:p});if(!error)$('baru').value='';info(error?error.message:'Password sudah diganti.')};
+$('tambah').onclick=()=>baris({id:'p'+Date.now().toString(36),nama:'Paket baru',ket:'',harga:5000,kuota:5,jam:0,aktif:true});
+$('gratis').onclick=async()=>{const{data,error}=await db.rpc('akses_gratis',{p_paket:$('gpaket').value});if(error)return info(error.message);await salin(data);muat()};
+for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>{for(const x of document.querySelectorAll('[data-tab]')){x.classList.toggle('pilih',x===b);$(x.dataset.tab).hidden=x!==b}};
+$('masuk').onsubmit=async e=>{e.preventDefault();const{error}=await db.auth.signInWithPassword({email:$('email').value,password:$('sandi').value});info(error?'Email atau password salah.':'');muat()};
+$('keluar').onclick=async()=>{await db.auth.signOut();S=null;muat()};
+$('cari').oninput=tampil;muat();setInterval(muat,10000);
+</script>
+
+</body></html>
